@@ -84,7 +84,7 @@ xlabel('Frequency (MHz)'); ylabel('Phase (degrees)');
 legend('Theoretical','Simulated'); title('Phase Response'); grid on;
 xlim([1e0 1e4]);
 
-% --- Impact of different detector IRFs ---
+% Impact of different detector IRFs 
 sigma_values = [0.1e-9, 1e-9, 5e-9];  % Different temporal widths
 colors = {'g','m','k'};
 figure('Name','Part 1: Detector IRF Impact');
@@ -104,15 +104,94 @@ legend show; grid on; xlim([0 50]);
 f_L = 100e6;                % Laser modulation frequency (100 MHz)
 w_L = 2*pi*f_L;
 tau = 1e-9;                 % Fluorescence lifetime (1 ns)
-f_slow = 100e3;             % Slow ADC sampling rate (100 kHz)
+f_slow = 100e3;             % ADC sampling rate (100 kHz)
 T_slow = 1/f_slow;
-t_end_het = 1e-3;           % Simulate 1 ms
-t_het = 0:T_slow:t_end_het-T_slow;
-% Fluorescence effect: phase shift and modulation factor
+t_end = 1e-3;               % Simulation duration
+
+% Theoretical fluorescence response
 M = 1 / sqrt(1 + (w_L*tau)^2);
 phi = -atan(w_L*tau);
-fprintf('Fluorescence phase shift: %.2f degrees\n', phi*180/pi);
-fprintf('Fluorescence modulation ratio: %.4f\n', M);
+
+% (a) Direct sampling at 100 kHz - undersampling failure
+t_direct = 0:T_slow:t_end-T_slow;
+x_direct = 1 + cos(w_L * t_direct);
+f_direct = 1 + M * cos(w_L * t_direct + phi);
+
+figure('Name','(a) Direct Sampling at 100 kHz');
+subplot(2,1,1);
+plot(t_direct*1e6, x_direct); xlabel('Time (\mus)'); ylabel('Amplitude');
+title('Excitation sampled at 100 kHz'); grid on;
+subplot(2,1,2);
+plot(t_direct*1e6, f_direct); xlabel('Time (\mus)'); ylabel('Amplitude');
+title('Fluorescence sampled at 100 kHz'); grid on;
+% (b) Heterodyne mixing and frequency shift
+delta_f = 1e3;              % Beat frequency = 1 kHz
+w_LO = w_L - 2*pi*delta_f;  % Local oscillator
+
+% High-resolution continuous-time simulation
+Fs_high = 500e6;            % 500 MHz simulation rate
+t_high = 0:1/Fs_high:t_end-1/Fs_high;
+f_high = 1 + M * cos(w_L * t_high + phi);
+x_high = 1 + cos(w_L * t_high);
+LO = cos(w_LO * t_high);
+
+% Mixing
+mixed_f = f_high .* LO;
+mixed_x = x_high .* LO;
+
+% Low-pass filter
+alpha = 0.01;               
+f_filt = filter(alpha, [1, -(1-alpha)], mixed_f);
+x_filt = filter(alpha, [1, -(1-alpha)], mixed_x);
+
+% Downsample to 100 kHz
+ds = round(Fs_high / f_slow);
+f_beat = f_filt(1:ds:end);
+x_beat = x_filt(1:ds:end);
+t_beat = t_high(1:ds:end);
+figure('Name','(b) Heterodyne Beat Signals');
+plot(t_beat*1e3, x_beat, 'b', t_beat*1e3, f_beat, 'r', 'LineWidth',1.5);
+xlabel('Time (ms)'); ylabel('Amplitude');
+legend('Reference','Fluorescence');
+title('Down-converted beat signals at 1 kHz'); grid on;
+
+% Frequency-domain plots (magnitude and phase)
+N = length(t_beat);
+Y_f = fft(f_beat);
+Y_x = fft(x_beat);
+freq = (0:N-1) * (f_slow / N);
+
+figure('Name','(b) Frequency Domain of Beat Signals');
+subplot(2,1,1);
+plot(freq(1:N/2), abs(Y_f(1:N/2)), 'r', freq(1:N/2), abs(Y_x(1:N/2)), 'b');
+xlabel('Frequency (Hz)'); ylabel('Magnitude');
+legend('Fluorescence','Reference'); grid on; xlim([0 5000]);
+title('Magnitude Spectrum');
+
+subplot(2,1,2);
+plot(freq(1:N/2), angle(Y_f(1:N/2))*180/pi, 'r', ...
+     freq(1:N/2), angle(Y_x(1:N/2))*180/pi, 'b');
+xlabel('Frequency (Hz)'); ylabel('Phase (deg)');
+legend('Fluorescence','Reference'); grid on; xlim([0 5000]);
+title('Phase Spectrum');
+% (c) Phase shift, modulation, and lifetime estimation
+[~, idx] = max(abs(Y_x(2:end)));
+idx = idx + 1;
+phase_x = angle(Y_x(idx));
+phase_f = angle(Y_f(idx));
+delta_phi = phase_f - phase_x;
+tau_est = tan(-delta_phi) / w_L;
+
+amp_x = abs(Y_x(idx));
+amp_f = abs(Y_f(idx));
+dc_x = mean(x_beat);
+dc_f = mean(f_beat);
+M_est = (amp_f / dc_f) / (amp_x / dc_x);
+
+fprintf('Phase shift Δϕ = %.3f rad (%.2f deg)\n', delta_phi, delta_phi*180/pi);
+fprintf('Modulation M = %.4f (theoretical = %.4f)\n', M_est, M);
+fprintf('Estimated lifetime τ = %.4f ns\n', tau_est*1e9);
+
 %Fluorescence lifetime data from 2-photon excitation of NAD(P)H in breast cancer cells
 load("FLIMhistogram.mat"); 
 % x-y-t where x and y are spatial coordinates with 512 pixels each
