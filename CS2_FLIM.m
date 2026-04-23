@@ -55,7 +55,7 @@ subplot(3,2,6);
 stem(t(1:200)*1e9, y_n(1:200), 'MarkerSize',3); xlabel('Time (ns)'); ylabel('y[n]');
 title('Digitized Data y[n]'); grid on;
 
-% --- Frequency Response H_f(jw) ---
+% Frequency Response H_f(jw)
 w = linspace(0, 2*pi*1e10, 10000);  % up to 10 GHz
 H_f_theoretical = 1 ./ (1 + 1j*w*tau);  % Theoretical from Laplace
 
