@@ -198,9 +198,87 @@ load("FLIMhistogram.mat");
 % t is averaged over a few hundred laser periods with 80 MHz excitation
 % time resolution and time vector given below
 timeRes = 0.1280; % Time bin width in ns
-time = timeRes*((1:size(FLIMhistogram,3))-1);
+time_ns = timeRes * ((1:size(FLIMhistogram,3)) - 1);
+time_s = time_ns * 1e-9;
+f_L = 80e6;                             % Laser repetition rate
+w_L = 2 * pi * f_L;                     % Angular frequency (rad/s)
+T = 1 / f_L;                            % Period = 12.5 ns
+fprintf('Time vector spans %.2f ns (period = %.2f ns)\n', max(time_ns), T*1e9);
+[nx, ny, nt] = size(FLIMhistogram);
+g_img = zeros(nx, ny);
+s_img = zeros(nx, ny);
+tau_img = zeros(nx, ny);
+for x = 1:nx
+    for y = 1:ny
+        decay = squeeze(FLIMhistogram(x, y, :))';
+        
+        % Skip background pixels (no photons)
+        if sum(decay) == 0
+            g_img(x, y) = NaN;
+            s_img(x, y) = NaN;
+            tau_img(x, y) = NaN;
+            continue;
+        end
+        
+        % Phasor integrals (trapezoidal rule)
+        num_g = trapz(time_s, decay .* cos(w_L * time_s));
+        num_s = trapz(time_s, decay .* sin(w_L * time_s));
+        denom = trapz(time_s, decay);
+        
+        g = num_g / denom;
+        s = num_s / denom;
+        
+        g_img(x, y) = g;
+        s_img(x, y) = s;
+        
+        % Lifetime from phasor ratio
+        if abs(g) > 1e-6
+            tau_img(x, y) = s / (w_L * g);
+        else
+            tau_img(x, y) = NaN;
+        end
+    end
+end
+tau_ns = tau_img * 1e9;
 
+% ---- Visualization ----
 
+% Figure 1: Lifetime image
+figure('Name', 'Part 3: FLIM Lifetime Image');
+imagesc(tau_ns);
+axis image; colormap(jet); colorbar;
+title('Fluorescence Lifetime (ns)');
+xlabel('X pixel'); ylabel('Y pixel');
+caxis([0 5]);  % Typical NAD(P)H lifetimes fall in 0.5-5 ns
+
+% Figure 2: Phasor plot (scatter)
+figure('Name', 'Part 3: Phasor Plot');
+valid = isfinite(g_img) & isfinite(s_img);
+plot(g_img(valid), s_img(valid), 'b.', 'MarkerSize', 1);
+hold on;
+
+% Universal semicircle (single-exponential reference)
+theta = linspace(0, pi, 200);
+g_circle = 0.5 + 0.5 * cos(theta);
+s_circle = 0.5 * sin(theta);
+plot(g_circle, s_circle, 'r-', 'LineWidth', 1.5);
+
+xlabel('g'); ylabel('s');
+title('Phasor Plot (Pixel-wise)');
+legend('Data', 'Universal Semicircle', 'Location', 'best');
+axis equal; grid on;
+xlim([0 1]); ylim([0 0.6]);
+
+% Figure 3: Phasor density plot (2D histogram)
+figure('Name', 'Part 3: Phasor Density Plot');
+histogram2(g_img(valid), s_img(valid), 100, 'DisplayStyle', 'tile');
+hold on;
+plot(g_circle, s_circle, 'r-', 'LineWidth', 1.5);
+xlabel('g'); ylabel('s');
+title('Phasor Density Plot');
+colorbar;
+axis equal; grid on;
+xlim([0 1]); ylim([0 0.6]);
 % fun thing to try if time - spatial binning
 
 
