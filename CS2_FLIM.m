@@ -13,7 +13,7 @@ x = zeros(size(t));
 pulse_indices = 1 : round(TL/Ts) : length(t);
 x(pulse_indices) = 1/Ts;    % Approximate Dirac delta height = 1/Ts
 % 2. Fluorescence impulse response h_f(t) = exp(-t/tau) * u(t)
-h_f = exp(-t/tau);
+h_f = (1/tau) * exp(-t/tau);
 h_f(t < 0) = 0;             % Causality
 % 3. Fluorescence emitted signal f(t) = x(t) * h_f(t)
 f = conv(x, h_f, 'full') * Ts;
@@ -56,13 +56,16 @@ stem(t(1:200)*1e9, y_n(1:200), 'MarkerSize',3); xlabel('Time (ns)'); ylabel('y[n
 title('Digitized Data y[n]'); grid on;
 
 % Frequency Response H_f(jw)
-w = linspace(0, 2*pi*1e10, 10000);  % up to 10 GHz
+w_nyquist = 2 * pi * (Fs/2); 
+w = linspace(0, w_nyquist, 10000);  
 H_f_theoretical = 1 ./ (1 + 1j*w*tau);  % Theoretical from Laplace
 
 % Compute from simulation using FFT of h_f
 N = length(h_f);
 H_f_sim = fft(h_f) * Ts;
 freq = (0:N-1) * (Fs/N);
+
+% Keep only first half of the FFT (up to Nyquist)
 H_f_sim = H_f_sim(1:floor(N/2));
 freq = freq(1:floor(N/2));
 
