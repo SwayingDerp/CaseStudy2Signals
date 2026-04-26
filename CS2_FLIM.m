@@ -189,12 +189,12 @@ amp_x = abs(Y_x(idx));
 amp_f = abs(Y_f(idx));
 dc_x = mean(x_beat);
 dc_f = mean(f_beat);
-M_est = (amp_f / dc_f) / (amp_x / dc_x);
+M_est = amp_f / amp_x;
 
 fprintf('Phase shift Δϕ = %.3f rad (%.2f deg)\n', delta_phi, delta_phi*180/pi);
 fprintf('Modulation M = %.4f (theoretical = %.4f)\n', M_est, M);
 fprintf('Estimated lifetime τ = %.4f ns\n', tau_est*1e9);
-
+%% Part 3
 %Fluorescence lifetime data from 2-photon excitation of NAD(P)H in breast cancer cells
 load("FLIMhistogram.mat"); 
 % x-y-t where x and y are spatial coordinates with 512 pixels each
@@ -282,20 +282,3 @@ title('Phasor Density Plot');
 colorbar;
 axis equal; grid on;
 xlim([0 1]); ylim([0 0.6]);
-% fun thing to try if time - spatial binning
-
-
-% estimate g and s values
-
-
-% estimate lifetime - one value per x-y pixel
-
-
-% visualize lifetime image 512x512
-
-
-% create phasor plot - one point per pixel
-
-
-% fun thing to try - can you segment out areas on the phasor plot and see
-% where in the cells they correspond to?
